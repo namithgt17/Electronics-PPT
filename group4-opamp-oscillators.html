@@ -1,0 +1,1503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Group 4 — Op-Amp Applications &amp; Oscillators</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #fdfae7;
+      --primary: #1e2bfa;
+      --emerald: #059669;
+      --text: #111111;
+      --text-muted: #555555;
+      --text-light: #888888;
+      --accent-light: rgba(30, 43, 250, 0.08);
+      --accent-medium: rgba(30, 43, 250, 0.15);
+      --border: rgba(30, 43, 250, 0.22);
+      --card-bg: rgba(30, 43, 250, 0.04);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg); color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .deck { width: 100vw; height: 100vh; position: relative; overflow: hidden; }
+
+    .slide {
+      position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+      display: flex; flex-direction: column;
+      padding: clamp(20px, 3vh, 44px) clamp(26px, 3.8vw, 58px) clamp(58px, 8.5vh, 76px) clamp(26px, 3.8vw, 58px);
+      opacity: 0; pointer-events: none;
+      transform: translateX(40px);
+      transition: opacity 0.45s ease, transform 0.45s ease;
+      overflow-x: hidden; overflow-y: auto;
+    }
+    .slide.active { opacity: 1; pointer-events: all; transform: translateX(0); z-index: 10; }
+    .slide.prev { transform: translateX(-40px); }
+
+    /* Staggered animations inside active slide */
+    .slide [data-anim] { opacity: 0; transform: translateY(16px); transition: opacity 0.5s ease, transform 0.5s ease; }
+    .slide.active [data-anim] { opacity: 1; transform: translateY(0); }
+    .slide.active [data-delay="1"] { transition-delay: 0.08s; }
+    .slide.active [data-delay="2"] { transition-delay: 0.16s; }
+    .slide.active [data-delay="3"] { transition-delay: 0.24s; }
+    .slide.active [data-delay="4"] { transition-delay: 0.32s; }
+
+    /* Typography */
+    h1, h2, h3, h4 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 600; line-height: 1.1; letter-spacing: -0.02em;
+    }
+    h1 { font-size: clamp(2.6rem, 4.6vw, 4.1rem); font-weight: 700; }
+    h2 { font-size: clamp(1.7rem, 2.7vw, 2.45rem); margin-bottom: 1.2rem; }
+    h3 { font-size: clamp(1.05rem, 1.55vw, 1.4rem); font-weight: 600; line-height: 1.3; }
+    h4 { font-size: clamp(0.8rem, 1.1vw, 0.95rem); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--primary); }
+    p, li { font-size: clamp(0.9rem, 1.12vw, 1.08rem); line-height: 1.55; color: var(--text-muted); }
+
+    /* Slide Header */
+    .slide-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 2vh; flex-shrink: 0;
+    }
+    .slide-header .tag {
+      font-family: 'Space Grotesk', sans-serif; font-size: 0.78rem; font-weight: 600;
+      color: var(--primary); background: var(--accent-light);
+      padding: 0.35rem 0.95rem; border-radius: 100px;
+    }
+
+    .slide-content { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+
+    /* Navigation Chrome */
+    .nav-controls {
+      position: fixed; bottom: 2.2vh; right: 3vw;
+      display: flex; align-items: center; gap: 0.7rem; z-index: 100;
+    }
+    .nav-btn {
+      width: 42px; height: 42px; border-radius: 50%;
+      border: 1.5px solid var(--border); background: var(--bg); color: var(--primary);
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s ease;
+    }
+    .nav-btn:hover:not(:disabled) { background: var(--primary); color: var(--bg); border-color: var(--primary); }
+    .nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    .slide-counter {
+      font-family: 'Space Grotesk', sans-serif; font-size: 0.85rem; font-weight: 600;
+      color: var(--text-muted); letter-spacing: 0.05em;
+      position: fixed; bottom: 2.8vh; left: 3vw; z-index: 100;
+    }
+    .keyboard-hint {
+      position: fixed; bottom: 2.8vh; left: 50%; transform: translateX(-50%);
+      font-size: 0.75rem; color: var(--text-light); z-index: 100; opacity: 0.75;
+    }
+    .progress-bar {
+      position: fixed; bottom: 0; left: 0; height: 3px;
+      background: var(--primary); transition: width 0.4s ease; z-index: 100;
+    }
+
+    .accent-line { width: 60px; height: 4px; background: var(--primary); border-radius: 2px; margin-bottom: 1.2rem; }
+
+    /* Editable fields */
+    [contenteditable="true"] {
+      outline: none; border-bottom: 1.5px dashed transparent;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    [contenteditable="true"]:hover, [contenteditable="true"]:focus {
+      border-bottom-color: var(--primary); background: var(--accent-light); border-radius: 4px;
+    }
+
+    /* ── SLIDE 1: COVER ───────────────────────────────────────── */
+    .layout-cover { justify-content: space-between; align-items: stretch; padding: 4vw 5vw 8.5vh 6vw; }
+    .cover-decoration {
+      position: absolute; top: 0; right: 0; width: 34vw; height: 100vh;
+      background: var(--accent-light);
+      clip-path: polygon(28% 0, 100% 0, 100% 100%, 0% 100%);
+      pointer-events: none;
+    }
+    .cover-dots {
+      position: absolute; bottom: 13vh; right: 7vw;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; opacity: 0.28; pointer-events: none;
+    }
+    .cover-dots .dot { width: 6px; height: 6px; background: var(--primary); border-radius: 50%; }
+
+    .cover-top {
+      position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: flex-start; gap: 2rem;
+    }
+    .college-name {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(1.35rem, 2.3vw, 2.15rem);
+      font-weight: 700; color: var(--primary);
+      text-transform: uppercase; letter-spacing: 0.02em; line-height: 1.15;
+    }
+    .subject-tag {
+      font-family: 'Space Grotesk', sans-serif; font-size: 0.85rem; font-weight: 600;
+      color: var(--primary); background: var(--bg); border: 1.5px solid var(--border);
+      padding: 0.45rem 1rem; border-radius: 100px; white-space: nowrap;
+    }
+
+    .cover-center { position: relative; z-index: 2; margin: auto 0; max-width: 62vw; }
+    .cover-center h1 { margin-bottom: 1.1rem; line-height: 1.04; }
+    .cover-center .subtitle { font-size: clamp(1rem, 1.35vw, 1.25rem); color: var(--text-muted); max-width: 54vw; }
+
+    .cover-bottom {
+      position: relative; z-index: 2; display: grid; grid-template-columns: 1fr 2.2fr; gap: 2rem;
+      padding-top: 1.4rem; border-top: 1.5px solid var(--border); align-items: end;
+    }
+    .meta-kicker {
+      font-family: 'Space Grotesk', sans-serif; font-size: 0.72rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-light); margin-bottom: 0.35rem;
+    }
+    .faculty-val { font-family: 'Space Grotesk', sans-serif; font-size: 1.1rem; font-weight: 600; color: var(--text); }
+    .member-pills { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+    .member-pill {
+      font-family: 'Space Grotesk', sans-serif; font-size: 1.15rem; font-weight: 600;
+      padding: 0.5rem 1.1rem; border-radius: 100px;
+      background: var(--bg); border: 1.5px solid var(--border); color: var(--text);
+    }
+    .member-pill span { color: var(--primary); margin-right: 0.4rem; }
+
+    /* ── SLIDE 2: TIMELINE / EQUAL DIVISION ────────────────────── */
+    .timeline-track {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.4rem;
+      align-items: stretch; margin-top: 1rem;
+    }
+    .timeline-step {
+      display: flex; flex-direction: column; align-items: flex-start; text-align: left;
+      padding: 1.5rem 1.4rem; border-radius: 14px;
+      background: var(--card-bg); border: 1.5px solid var(--border);
+      cursor: pointer; text-decoration: none; transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .timeline-step:hover { transform: translateY(-4px); box-shadow: 0 12px 24px rgba(30, 43, 250, 0.1); }
+    .step-circle {
+      width: 48px; height: 48px; border-radius: 50%;
+      background: var(--primary); color: var(--bg);
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Space Grotesk', sans-serif; font-size: 1.2rem; font-weight: 700;
+      margin-bottom: 1.1rem; flex-shrink: 0;
+    }
+    .step-title { font-family: 'Space Grotesk', sans-serif; font-size: 1.32rem; font-weight: 700; color: var(--text); margin-bottom: 0.5rem; }
+    .step-desc { font-size: 0.92rem; color: var(--text-muted); line-height: 1.5; margin-bottom: 1rem; }
+    .step-link { margin-top: auto; font-family: 'Space Grotesk', sans-serif; font-size: 0.8rem; font-weight: 600; color: var(--primary); }
+
+    /* ── TWO-COLUMN SPLIT SLIDES ─────────────────────────────── */
+    .split-body {
+      display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 2.8rem; align-items: center;
+    }
+    .split-left { display: flex; flex-direction: column; gap: 1.1rem; }
+    .insight-list { list-style: none; display: flex; flex-direction: column; gap: 0.85rem; counter-reset: insight; }
+    .insight-list li {
+      position: relative; padding-left: 2.3rem; font-size: clamp(0.88rem, 1.05vw, 1.02rem);
+      color: var(--text); line-height: 1.5; counter-increment: insight;
+    }
+    .insight-list li::before {
+      content: counter(insight, decimal-leading-zero);
+      position: absolute; left: 0; top: 0.05rem;
+      font-family: 'Space Grotesk', sans-serif; font-size: 0.8rem; font-weight: 700; color: var(--primary);
+    }
+
+    .split-highlight {
+      font-family: 'JetBrains Mono', monospace; font-size: clamp(0.95rem, 1.25vw, 1.2rem);
+      font-weight: 600; color: var(--text); line-height: 1.4;
+      padding: 1rem 1.3rem; background: var(--accent-light);
+      border-radius: 10px; border-left: 4px solid var(--primary);
+    }
+
+    .schematic-card {
+      padding: 1.2rem; border-radius: 14px; background: var(--card-bg);
+      border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center;
+    }
+    .schematic-card svg { width: 100%; max-height: 36vh; }
+
+    /* Compare Metric Cards (Slide 8) */
+    .compare-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; }
+    .metric-card {
+      display: flex; flex-direction: column; gap: 0.75rem;
+      padding: 1.4rem 1.6rem; border-radius: 14px;
+      border: 1.5px solid var(--border); background: var(--card-bg);
+    }
+    .metric-label { font-family: 'Space Grotesk', sans-serif; font-size: 1.15rem; font-weight: 700; color: var(--primary); }
+
+    /* Inline Simulation Strip Below Slide */
+    .sim-strip {
+      margin-top: 1.1rem; display: flex; align-items: center; justify-content: space-between; gap: 1.2rem;
+      padding: 0.75rem 1.1rem; border-radius: 12px;
+      background: var(--card-bg); border: 1.5px solid var(--border);
+    }
+    .sim-left { display: flex; align-items: center; gap: 1rem; min-width: 0; }
+    .mini-scope {
+      width: 132px; height: 42px; border-radius: 8px; flex-shrink: 0;
+      background: #0d1330; border: 1px solid var(--border);
+    }
+    .sim-meta { display: flex; flex-direction: column; gap: 0.15rem; }
+    .sim-title {
+      font-family: 'Space Grotesk', sans-serif; font-size: 0.76rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.06em; color: var(--primary);
+    }
+    .sim-note { font-size: 0.85rem; color: var(--text-muted); }
+
+    .btn-row { display: flex; gap: 0.55rem; flex-shrink: 0; }
+    .btn {
+      font-family: 'Space Grotesk', sans-serif; font-size: 0.8rem; font-weight: 600;
+      padding: 0.52rem 1rem; border-radius: 100px; cursor: pointer;
+      border: 1.5px solid var(--border); background: var(--bg); color: var(--primary);
+      text-decoration: none; transition: all 0.2s ease;
+    }
+    .btn:hover { background: var(--accent-light); border-color: var(--primary); }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--bg); }
+    .btn.primary:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(30, 43, 250, 0.22); }
+
+    /* Summary Table (Slide 11) */
+    .summary-table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+    .summary-table th, .summary-table td {
+      padding: 0.7rem 0.9rem; text-align: left; border-bottom: 1px solid var(--border);
+      font-size: clamp(0.8rem, 0.98vw, 0.95rem);
+    }
+    .summary-table th {
+      font-family: 'Space Grotesk', sans-serif; font-size: 0.75rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.08em; color: var(--primary);
+      border-bottom: 2px solid var(--primary);
+    }
+    .summary-table td.eq { font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; color: var(--primary); font-weight: 500; }
+
+    /* Closing Slide */
+    .layout-closing { justify-content: center; align-items: center; text-align: center; }
+    .closing-decoration {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 480px; height: 480px; border: 1.5px solid var(--border); border-radius: 50%; opacity: 0.45; pointer-events: none;
+    }
+    .closing-decoration-2 {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 340px; height: 340px; border: 1.5px solid var(--border); border-radius: 50%; opacity: 0.35; pointer-events: none;
+    }
+    .layout-closing .closing-sub { font-size: clamp(1rem, 1.4vw, 1.25rem); color: var(--text-muted); max-width: 46vw; margin: 0.8rem auto 1.8rem; }
+
+    /* SVG Animations */
+    .flow { stroke-dasharray: 6 6; animation: dashFlow 1.2s linear infinite; }
+    .flow-slow { stroke-dasharray: 8 8; animation: dashFlow 2.2s linear infinite; }
+    .pulse-dot { animation: pulseGlow 1.8s ease-in-out infinite; }
+    .wave-scroll { stroke-dasharray: 260; stroke-dashoffset: 260; animation: drawWave 2.4s ease-in-out infinite alternate; }
+    .crystal-vibe { transform-origin: center; animation: vibe 0.35s ease-in-out infinite alternate; }
+    @keyframes dashFlow { to { stroke-dashoffset: -24; } }
+    @keyframes pulseGlow { 0%, 100% { opacity: 0.5; r: 3.5; } 50% { opacity: 1; r: 5.5; } }
+    @keyframes drawWave { from { stroke-dashoffset: 160; } to { stroke-dashoffset: 0; } }
+    @keyframes vibe { from { transform: translateX(-1px); } to { transform: translateX(1px); } }
+
+    /* Interactive Demo Panel (Water Level Slide) */
+    .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; align-items: center; }
+    .demo-controls {
+      padding: 1.4rem 1.6rem; border-radius: 14px; background: var(--card-bg);
+      border: 1.5px solid var(--border); display: flex; flex-direction: column; gap: 1rem;
+    }
+    .slider-row { display: flex; flex-direction: column; gap: 0.45rem; }
+    .slider-label {
+      display: flex; justify-content: space-between;
+      font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 0.95rem;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
+    .readout-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.7rem; }
+    .readout {
+      padding: 0.7rem 0.8rem; border-radius: 10px; background: var(--bg);
+      border: 1.5px solid var(--border); text-align: center;
+    }
+    .readout-k { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-light); font-weight: 700; }
+    .readout-v { font-family: 'JetBrains Mono', monospace; font-size: 1.05rem; font-weight: 700; color: var(--primary); margin-top: 0.2rem; }
+    .status-pill {
+      padding: 0.65rem 1rem; border-radius: 10px; text-align: center;
+      font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 1rem;
+      border: 1.5px solid var(--border); background: var(--bg); color: var(--text-muted);
+      transition: all 0.25s ease;
+    }
+    .status-pill.on { background: rgba(5, 150, 105, 0.14); border-color: var(--emerald); color: var(--emerald); }
+
+    /* 4:3 Classroom Projector Compatibility (e.g. 1024x768, 800x600) */
+    .barkhausen-waves {
+      margin-top: 1.1rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;
+    }
+    .wave-card {
+      padding: 0.85rem 1rem; border-radius: 14px; background: var(--card-bg);
+      border: 1.5px solid var(--border); display: flex; align-items: center; gap: 0.95rem;
+      min-width: 0;
+    }
+    .wave-card svg {
+      width: clamp(110px, 12vw, 175px); height: auto;
+      background: #0d1330; border-radius: 9px; flex-shrink: 0;
+    }
+    @media (max-aspect-ratio: 3/2), (max-width: 1180px) {
+      .cover-decoration { width: 25vw; }
+      .cover-center { max-width: 74vw; }
+      .cover-center .subtitle { max-width: 68vw; }
+      .cover-bottom { grid-template-columns: 1fr 2fr; gap: 1.2rem; }
+      .timeline-track { grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+      .timeline-step { padding: 1.15rem 1.2rem; }
+      .split-body { gap: 1.5rem; }
+      .demo-grid { gap: 1.3rem; }
+      .schematic-card { padding: 0.9rem; }
+      .schematic-card svg { max-height: 33vh; }
+      .wave-card { flex-direction: column; text-align: center; gap: 0.55rem; padding: 0.8rem 0.75rem; }
+      .wave-card svg { width: 100%; max-width: 185px; }
+      .sim-strip { padding: 0.65rem 0.95rem; gap: 0.85rem; }
+      .mini-scope { width: 104px; height: 38px; }
+      .btn-row { flex-wrap: wrap; }
+      .keyboard-hint { display: none; }
+    }
+
+    /* Falstad Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(17, 17, 17, 0.72);
+      display: none; align-items: center; justify-content: center; z-index: 200; padding: 3vh 3vw;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%; height: 100%; background: var(--bg); border: 1.5px solid var(--primary);
+      border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.28);
+    }
+    .modal-head {
+      padding: 0.9rem 1.4rem; border-bottom: 1px solid var(--border); background: var(--card-bg);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .modal-title { font-family: 'Space Grotesk', sans-serif; font-size: 1.1rem; font-weight: 700; color: var(--text); }
+    .modal iframe { flex: 1; border: none; width: 100%; height: 100%; background: #fff; }
+
+    .toast {
+      position: fixed; bottom: 70px; right: 3vw; background: var(--primary); color: var(--bg);
+      padding: 0.6rem 1.1rem; border-radius: 100px; font-family: 'Space Grotesk', sans-serif;
+      font-size: 0.85rem; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 300;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <div class="deck">
+
+    <!-- SLIDE 1: COVER -->
+    <div class="slide layout-cover active">
+      <div class="cover-decoration"></div>
+      <div class="cover-dots">
+        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      </div>
+
+      <div class="cover-top" data-anim data-delay="1">
+        <div class="college-name" contenteditable="true" data-key="college">Dr. Ambedkar Institute of Technology</div>
+        <div class="subject-tag">
+          <span contenteditable="true" data-key="subject">Introduction to Electronics</span>
+        </div>
+      </div>
+
+      <div class="cover-center" data-anim data-delay="2">
+        <div class="accent-line"></div>
+        <h1>Op-Amp Applications &amp;<br>Sinusoidal Oscillators</h1>
+        <p class="subtitle">Subtractor, Integrator, Differentiator, Barkhausen Criterion, Ladder Network Oscillator, Wien Bridge Oscillator &amp; Crystal Controlled Oscillators</p>
+      </div>
+
+      <div class="cover-bottom" data-anim data-delay="3">
+        <div>
+          <div class="meta-kicker">Faculty Guide</div>
+          <div class="faculty-val" contenteditable="true" data-key="faculty">Prof. Vidyashree C</div>
+        </div>
+        <div>
+          <div class="meta-kicker">Group 4 Members</div>
+          <div class="member-pills">
+            <span class="member-pill"><span>01</span>Nandini S</span>
+            <span class="member-pill"><span>02</span>N N Chirag</span>
+            <span class="member-pill"><span>03</span>Namith GT</span>
+            <span class="member-pill"><span>04</span>Neeraj</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 2: AGENDA / EQUAL DIVISION -->
+    <div class="slide">
+      <div class="slide-header">
+        <h4>Group 4 &middot; Equal Division</h4>
+        <span class="tag">Presentation Plan</span>
+      </div>
+      <div class="slide-content">
+        <div class="accent-line"></div>
+        <h2 data-anim data-delay="1">Speaker Division &amp; Live Falstad Demos</h2>
+        <div class="timeline-track" data-anim data-delay="2">
+          <a class="timeline-step" href="#" onclick="event.preventDefault();goTo(2)">
+            <div class="step-circle">1</div>
+            <div class="step-title">Nandini S</div>
+            <div class="step-desc">Op-Amp Subtractor, Integrator &amp; Differentiator with live Falstad waveforms.</div>
+            <div class="step-link">Slides 3–5 &rarr;</div>
+          </a>
+          <a class="timeline-step" href="#" onclick="event.preventDefault();goTo(5)">
+            <div class="step-circle">2</div>
+            <div class="step-title">Namith GT</div>
+            <div class="step-desc">Barkhausen Criteria &amp; RC Ladder Network Oscillator + demo.</div>
+            <div class="step-link">Slides 6–7 &rarr;</div>
+          </a>
+          <a class="timeline-step" href="#" onclick="event.preventDefault();goTo(7)">
+            <div class="step-circle">3</div>
+            <div class="step-title">Neeraj</div>
+            <div class="step-desc">Wien Bridge Oscillator &amp; Crystal Oscillators (100 kHz–100 MHz) + demos.</div>
+            <div class="step-link">Slides 8–9 &rarr;</div>
+          </a>
+          <a class="timeline-step" href="#" onclick="event.preventDefault();goTo(10)">
+            <div class="step-circle">4</div>
+            <div class="step-title">N N Chirag</div>
+            <div class="step-desc">Module 2 Working Model: Water Level Alarm (Comparator &amp; Buzzer Eq.).</div>
+            <div class="step-link">Slide 11 / Model &rarr;</div>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 3: NAMITH GT (1/2) - SUBTRACTOR -->
+    <div class="slide">
+      <div class="slide-header">
+        <h4>Speaker 1 &middot; Nandini S</h4>
+        <span class="tag">Op-Amp Subtractor (1/3)</span>
+      </div>
+      <div class="slide-content">
+        <h2 data-anim data-delay="1">Op-Amp Subtractor (Difference Amplifier)</h2>
+        <div class="split-body">
+          <div class="split-left" data-anim data-delay="2">
+            <ul class="insight-list">
+              <li>Amplifies the voltage difference <b>V<sub>2</sub> &minus; V<sub>1</sub></b> while rejecting common-mode noise.</li>
+              <li>Analyzed using superposition at both the inverting and non-inverting terminals.</li>
+              <li>Matching resistors (R<sub>1</sub> = R<sub>3</sub>, R<sub>2</sub> = R<sub>f</sub>) yield direct subtraction.</li>
+            </ul>
+            <div class="split-highlight">V<sub>out</sub> = (R<sub>f</sub> / R<sub>1</sub>) &middot; (V<sub>2</sub> &minus; V<sub>1</sub>)</div>
+          </div>
+          <div class="schematic-card" data-anim data-delay="3">
+            <svg viewBox="0 0 380 230" fill="none" stroke="#111111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="170,60 170,170 265,115" fill="#fdfae7" stroke="#1e2bfa" stroke-width="2.5"/>
+              <text x="178" y="93" font-size="16" fill="#111111" stroke="none" font-weight="700">&minus;</text>
+              <text x="178" y="147" font-size="16" fill="#111111" stroke="none" font-weight="700">+</text>
+              <text x="12" y="90" font-size="13" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">V1</text>
+              <line x1="40" y1="85" x2="75" y2="85" stroke="#1e2bfa" class="flow"/>
+              <rect x="75" y="76" width="42" height="18" fill="#fdfae7"/>
+              <text x="86" y="70" font-size="11" fill="#555555" stroke="none">R1</text>
+              <line x1="117" y1="85" x2="170" y2="85"/>
+              <circle cx="145" cy="85" r="3" fill="#111111"/>
+              <polyline points="145,85 145,30 185,30" class="flow-slow"/>
+              <rect x="185" y="21" width="46" height="18" fill="#fdfae7"/>
+              <text x="200" y="15" font-size="11" fill="#555555" stroke="none">Rf</text>
+              <polyline points="231,30 285,30 285,115"/>
+              <text x="12" y="145" font-size="13" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">V2</text>
+              <line x1="40" y1="140" x2="75" y2="140" stroke="#1e2bfa" class="flow"/>
+              <rect x="75" y="131" width="42" height="18" fill="#fdfae7"/>
+              <text x="86" y="125" font-size="11" fill="#555555" stroke="none">R3</text>
+              <line x1="117" y1="140" x2="170" y2="140"/>
+              <circle cx="145" cy="140" r="3" fill="#111111"/>
+              <line x1="145" y1="140" x2="145" y2="165"/>
+              <rect x="136" y="165" width="18" height="34" fill="#fdfae7"/>
+              <text x="160" y="186" font-size="11" fill="#555555" stroke="none">R2</text>
+              <line x1="145" y1="199" x2="145" y2="213"/>
+              <line x1="133" y1="213" x2="157" y2="213"/>
+              <line x1="138" y1="219" x2="152" y2="219"/>
+              <line x1="265" y1="115" x2="325" y2="115" stroke="#059669" class="flow"/>
+              <circle cx="285" cy="115" r="4" fill="#059669" class="pulse-dot" stroke="none"/>
+              <text x="332" y="120" font-size="13" fill="#059669" stroke="none" font-weight="700" font-family="JetBrains Mono">Vout</text>
+            </svg>
+          </div>
+        </div>
+        <div class="sim-strip" data-anim data-delay="4">
+          <div class="sim-left">
+            <canvas class="mini-scope" data-wave="subtractor" width="132" height="42"></canvas>
+            <div class="sim-meta">
+              <span class="sim-title">Falstad Simulation &middot; amp-diff.txt</span>
+              <span class="sim-note">Cancels 60 Hz common-mode input and outputs the pure 120 Hz difference (V2 &minus; V1).</span>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" onclick="openFalstad('subtractor','Op-Amp Subtractor')">Run Falstad Sim</button>
+            <button class="btn" onclick="copyCircuit('subtractor')">Copy Circuit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 4: NAMITH GT (2/2) - INTEGRATOR -->
+    <div class="slide">
+      <div class="slide-header">
+        <h4>Speaker 1 &middot; Nandini S</h4>
+        <span class="tag">Op-Amp Integrator (2/3)</span>
+      </div>
+      <div class="slide-content">
+        <h2 data-anim data-delay="1">Op-Amp Integrator</h2>
+        <div class="split-body">
+          <div class="split-left" data-anim data-delay="2">
+            <ul class="insight-list">
+              <li>Capacitor <b>C<sub>f</sub></b> sits in negative feedback with resistor <b>R</b> at the inverting input.</li>
+              <li>Virtual ground forces constant current <i>I = V<sub>in</sub> / R</i> to charge C<sub>f</sub> linearly.</li>
+              <li>Square-wave input integrates smoothly into a <b>triangular wave</b> output.</li>
+            </ul>
+            <div class="split-highlight">V<sub>out</sub>(t) = &minus;(1 / RC<sub>f</sub>) &int; V<sub>in</sub>(t) dt</div>
+          </div>
+          <div class="schematic-card" data-anim data-delay="3">
+            <svg viewBox="0 0 380 230" fill="none" stroke="#111111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="170,65 170,165 260,115" fill="#fdfae7" stroke="#1e2bfa" stroke-width="2.5"/>
+              <text x="178" y="95" font-size="16" fill="#111111" stroke="none" font-weight="700">&minus;</text>
+              <text x="178" y="145" font-size="16" fill="#111111" stroke="none" font-weight="700">+</text>
+              <text x="12" y="95" font-size="13" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">Vin</text>
+              <line x1="42" y1="90" x2="75" y2="90" stroke="#1e2bfa" class="flow"/>
+              <rect x="75" y="81" width="44" height="18" fill="#fdfae7"/>
+              <text x="90" y="75" font-size="11" fill="#555555" stroke="none">R</text>
+              <line x1="119" y1="90" x2="170" y2="90"/>
+              <circle cx="145" cy="90" r="3" fill="#111111"/>
+              <polyline points="145,90 145,33 195,33" stroke="#1e2bfa" class="flow"/>
+              <line x1="195" y1="20" x2="195" y2="46" stroke="#1e2bfa" stroke-width="2.8"/>
+              <line x1="205" y1="20" x2="205" y2="46" stroke="#1e2bfa" stroke-width="2.8"/>
+              <text x="193" y="15" font-size="11" fill="#555555" stroke="none">Cf</text>
+              <polyline points="205,33 280,33 280,115" stroke="#059669" class="flow"/>
+              <polyline points="170,140 145,140 145,170"/>
+              <line x1="133" y1="170" x2="157" y2="170"/>
+              <line x1="138" y1="176" x2="152" y2="176"/>
+              <line x1="260" y1="115" x2="320" y2="115" stroke="#059669" class="flow"/>
+              <circle cx="280" cy="115" r="4" fill="#059669" class="pulse-dot" stroke="none"/>
+              <text x="326" y="120" font-size="13" fill="#059669" stroke="none" font-weight="700" font-family="JetBrains Mono">Vout</text>
+              <polyline points="40,215 55,215 55,195 85,195 85,215 115,215 115,195 135,195" stroke="#1e2bfa" stroke-width="2"/>
+              <text x="148" y="210" font-size="15" fill="#555555" stroke="none">&rarr;</text>
+              <polyline points="175,215 205,195 235,215 265,195 295,215" stroke="#059669" stroke-width="2.4" class="wave-scroll"/>
+            </svg>
+          </div>
+        </div>
+        <div class="sim-strip" data-anim data-delay="4">
+          <div class="sim-left">
+            <canvas class="mini-scope" data-wave="integrator" width="132" height="42"></canvas>
+            <div class="sim-meta">
+              <span class="sim-title">Falstad Simulation &middot; amp-integ.txt</span>
+              <span class="sim-note">Observe Square-wave input converting cleanly into a Triangle-wave output.</span>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" onclick="openFalstad('integrator','Op-Amp Integrator')">Run Falstad Sim</button>
+            <button class="btn" onclick="copyCircuit('integrator')">Copy Circuit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 5: N N CHIRAG (1/2) - DIFFERENTIATOR -->
+    <div class="slide">
+      <div class="slide-header">
+        <h4>Speaker 1 &middot; Nandini S</h4>
+        <span class="tag">Op-Amp Differentiator (3/3)</span>
+      </div>
+      <div class="slide-content">
+        <h2 data-anim data-delay="1">Op-Amp Differentiator</h2>
+        <div class="split-body">
+          <div class="split-left" data-anim data-delay="2">
+            <ul class="insight-list">
+              <li>Capacitor <b>C<sub>in</sub></b> sits at the inverting input with resistor <b>R<sub>f</sub></b> in feedback.</li>
+              <li>Output voltage is proportional to the input signal's instantaneous slope (dV<sub>in</sub>/dt).</li>
+              <li>Triangular input generates a crisp <b>square wave</b>; small series R<sub>s</sub> limits HF noise.</li>
+            </ul>
+            <div class="split-highlight">V<sub>out</sub>(t) = &minus;R<sub>f</sub> C<sub>in</sub> &middot; (dV<sub>in</sub> / dt)</div>
+          </div>
+          <div class="schematic-card" data-anim data-delay="3">
+            <svg viewBox="0 0 380 230" fill="none" stroke="#111111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="170,65 170,165 260,115" fill="#fdfae7" stroke="#1e2bfa" stroke-width="2.5"/>
+              <text x="178" y="95" font-size="16" fill="#111111" stroke="none" font-weight="700">&minus;</text>
+              <text x="178" y="145" font-size="16" fill="#111111" stroke="none" font-weight="700">+</text>
+              <text x="12" y="95" font-size="13" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">Vin</text>
+              <line x1="42" y1="90" x2="90" y2="90" stroke="#1e2bfa" class="flow"/>
+              <line x1="90" y1="77" x2="90" y2="103" stroke="#1e2bfa" stroke-width="2.8"/>
+              <line x1="100" y1="77" x2="100" y2="103" stroke="#1e2bfa" stroke-width="2.8"/>
+              <text x="86" y="71" font-size="11" fill="#555555" stroke="none">Cin</text>
+              <line x1="100" y1="90" x2="170" y2="90"/>
+              <circle cx="145" cy="90" r="3" fill="#111111"/>
+              <polyline points="145,90 145,33 180,33" class="flow-slow"/>
+              <rect x="180" y="24" width="44" height="18" fill="#fdfae7"/>
+              <text x="195" y="18" font-size="11" fill="#555555" stroke="none">Rf</text>
+              <polyline points="224,33 280,33 280,115" stroke="#059669" class="flow"/>
+              <polyline points="170,140 145,140 145,170"/>
+              <line x1="133" y1="170" x2="157" y2="170"/>
+              <line x1="138" y1="176" x2="152" y2="176"/>
+              <line x1="260" y1="115" x2="320" y2="115" stroke="#059669" class="flow"/>
+              <circle cx="280" cy="115" r="4" fill="#059669" class="pulse-dot" stroke="none"/>
+              <text x="326" y="120" font-size="13" fill="#059669" stroke="none" font-weight="700" font-family="JetBrains Mono">Vout</text>
+              <polyline points="40,215 70,195 100,215 130,195" stroke="#1e2bfa" stroke-width="2"/>
+              <text x="148" y="210" font-size="15" fill="#555555" stroke="none">&rarr;</text>
+              <polyline points="175,195 205,195 205,215 235,215 235,195 265,195 265,215 295,215" stroke="#059669" stroke-width="2.4" class="wave-scroll"/>
+            </svg>
+          </div>
+        </div>
+        <div class="sim-strip" data-anim data-delay="4">
+          <div class="sim-left">
+            <canvas class="mini-scope" data-wave="differentiator" width="132" height="42"></canvas>
+            <div class="sim-meta">
+              <span class="sim-title">Falstad Simulation &middot; amp-dfdx.txt</span>
+              <span class="sim-note">Constant slopes of a triangle wave produce inverted flat-top square pulses.</span>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" onclick="openFalstad('differentiator','Op-Amp Differentiator')">Run Falstad Sim</button>
+            <button class="btn" onclick="copyCircuit('differentiator')">Copy Circuit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 6: NAMITH GT (1/2) - BARKHAUSEN CRITERIA -->
+    <div class="slide">
+      <div class="slide-header">
+        <h4>Speaker 2 &middot; Namith GT</h4>
+        <span class="tag">Barkhausen Criteria (1/2)</span>
+      </div>
+      <div class="slide-content">
+        <h2 data-anim data-delay="1">Barkhausen Criterion for Oscillations</h2>
+        <div class="split-body">
+          <div class="split-left" data-anim data-delay="2">
+            <ul class="insight-list">
+              <li><b>Unity Loop Gain (|A<sub>v</sub>&beta;| = 1):</b> Closed-loop gain must equal 1 for self-sustained oscillations.</li>
+              <li><b>Zero / 360&deg; Phase Shift:</b> Total phase shift around the loop must be <b>0&deg;</b> or <b>360&deg;</b> (positive feedback).</li>
+              <li><b>Oscillation Cases:</b> <b>|A<sub>v</sub>&beta;| = 1</b> (Sustained), <b>|A<sub>v</sub>&beta;| &lt; 1</b> (Decaying), <b>|A<sub>v</sub>&beta;| &gt; 1</b> (Growing).</li>
+            </ul>
+            <div class="split-highlight">|A<sub>v</sub>&beta;| = 1 &nbsp;|&nbsp; &ang;A<sub>v</sub>&beta; = 0&deg; / 360&deg; &nbsp;|&nbsp; G<sub>v</sub> = A<sub>v</sub> / (1 &minus; &beta;A<sub>v</sub>)</div>
+          </div>
+          <div class="schematic-card" data-anim data-delay="3">
+            <svg viewBox="0 0 380 230" fill="none" stroke="#111111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="70" cy="75" r="14" fill="#fdfae7" stroke="#1e2bfa"/>
+              <text x="65" y="80" font-size="16" fill="#111111" stroke="none" font-weight="700">+</text>
+              <line x1="16" y1="75" x2="56" y2="75" stroke="#888888"/>
+              <text x="8" y="60" font-size="11" fill="#555555" stroke="none" font-family="JetBrains Mono">Vin</text>
+              <line x1="84" y1="75" x2="136" y2="75" stroke="#1e2bfa" class="flow"/>
+              <text x="95" y="65" font-size="10" fill="#1e2bfa" stroke="none" font-family="JetBrains Mono">Vin'</text>
+              <rect x="136" y="45" width="112" height="60" rx="8" fill="#fdfae7" stroke="#1e2bfa" stroke-width="2.5"/>
+              <text x="148" y="71" font-size="13" fill="#111111" stroke="none" font-weight="700">Amplifier Av</text>
+              <text x="155" y="91" font-size="11" fill="#555555" stroke="none" font-family="JetBrains Mono">Phase: 180&deg;</text>
+              <line x1="248" y1="75" x2="340" y2="75" stroke="#059669" class="flow"/>
+              <circle cx="295" cy="75" r="4" fill="#059669" class="pulse-dot" stroke="none"/>
+              <text x="344" y="80" font-size="14" fill="#059669" stroke="none" font-weight="700" font-family="JetBrains Mono">Vout</text>
+              <polyline points="295,75 295,172 248,172" stroke="#059669" class="flow"/>
+              <rect x="136" y="142" width="112" height="60" rx="8" fill="#fdfae7" stroke="#111111"/>
+              <text x="148" y="168" font-size="13" fill="#111111" stroke="none" font-weight="700">Feedback &beta;</text>
+              <text x="155" y="188" font-size="11" fill="#555555" stroke="none" font-family="JetBrains Mono">Phase: 180&deg;</text>
+              <polyline points="136,172 70,172 70,89" stroke="#1e2bfa" class="flow"/>
+              <text x="80" y="190" font-size="10" fill="#1e2bfa" stroke="none" font-family="JetBrains Mono">&beta;Vout</text>
+              <text x="68" y="22" font-size="12" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">Loop: 180&deg; + 180&deg; = 360&deg; (0&deg;)</text>
+            </svg>
+          </div>
+        </div>
+        <div class="barkhausen-waves" data-anim data-delay="4">
+          <div class="wave-card">
+            <svg viewBox="0 0 110 40" fill="none">
+              <line x1="0" y1="20" x2="110" y2="20" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+              <path d="M4,20 Q11,6 18,20 T32,20 T46,20 T60,20 T74,20 T88,20 T102,20" stroke="#34d399" stroke-width="2.4" class="wave-scroll"/>
+            </svg>
+            <div>
+              <div style="font-family:'Space Grotesk',sans-serif; font-size:1.08rem; font-weight:700; color:var(--emerald);">|A<sub>v</sub>&beta;| = 1</div>
+              <div style="font-size:0.92rem; color:var(--text-muted); margin-top:0.15rem;">Sustained Wave</div>
+            </div>
+          </div>
+          <div class="wave-card">
+            <svg viewBox="0 0 110 40" fill="none">
+              <line x1="0" y1="20" x2="110" y2="20" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+              <path d="M4,20 Q11,4 18,20 Q25,33 32,20 Q39,10 46,20 Q53,27 60,20 Q67,15 74,20 Q81,23 88,20 Q95,18.5 102,20" stroke="#f59e0b" stroke-width="2.4" class="wave-scroll"/>
+            </svg>
+            <div>
+              <div style="font-family:'Space Grotesk',sans-serif; font-size:1.08rem; font-weight:700; color:#d97706;">|A<sub>v</sub>&beta;| &lt; 1</div>
+              <div style="font-size:0.92rem; color:var(--text-muted); margin-top:0.15rem;">Decaying Wave</div>
+            </div>
+          </div>
+          <div class="wave-card">
+            <svg viewBox="0 0 110 40" fill="none">
+              <line x1="0" y1="20" x2="110" y2="20" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+              <path d="M4,20 Q11,18 18,20 Q25,23 32,20 Q39,14 46,20 Q53,29 60,20 Q67,8 74,20 Q81,35 88,20 Q95,3 102,20" stroke="#60a5fa" stroke-width="2.4" class="wave-scroll"/>
+            </svg>
+            <div>
+              <div style="font-family:'Space Grotesk',sans-serif; font-size:1.08rem; font-weight:700; color:var(--primary);">|A<sub>v</sub>&beta;| &gt; 1</div>
+              <div style="font-size:0.92rem; color:var(--text-muted); margin-top:0.15rem;">Growing Wave</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 7: NAMITH GT (1/2) - LADDER NETWORK THEORY -->
+    <div class="slide">
+      <div class="slide-header">
+        <h4>Speaker 2 &middot; Namith GT</h4>
+        <span class="tag">Ladder Network Oscillator (2/2)</span>
+      </div>
+      <div class="slide-content">
+        <h2 data-anim data-delay="1">RC Ladder Network (Phase-Shift) Oscillator</h2>
+        <div class="split-body">
+          <div class="split-left" data-anim data-delay="2">
+            <ul class="insight-list">
+              <li><b>BJT CE Stage (Notes):</b> R<sub>1</sub>, R<sub>2</sub> provide base bias; R<sub>3</sub>, C<sub>1</sub> provide emitter stabilization and <b>180&deg;</b> phase shift.</li>
+              <li><b>3-Stage RC Ladder:</b> Supplies the other <b>180&deg;</b> (60&deg; per section) &rArr; total loop shift = <b>360&deg; (0&deg;)</b>.</li>
+              <li><b>Op-Amp Equivalent:</b> Attenuation &beta; = 1/29 requires inverting gain <b>|A<sub>v</sub>| &ge; 29</b> (R<sub>f</sub> &ge; 29 R<sub>1</sub>).</li>
+            </ul>
+            <div class="split-highlight">f = 1 / (2&pi; &radic;6 C R) &nbsp;|&nbsp; R<sub>f</sub> &ge; 29 R<sub>1</sub></div>
+          </div>
+          <div class="schematic-card" data-anim data-delay="3">
+            <svg viewBox="0 0 380 240" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <!-- +Vcc Rail -->
+              <line x1="35" y1="26" x2="335" y2="26" stroke="#1e2bfa" stroke-width="2.4"/>
+              <text x="340" y="30" font-size="12" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">Vcc</text>
+              <!-- 0V Ground Rail -->
+              <line x1="35" y1="212" x2="335" y2="212" stroke="#111111" stroke-width="2.2"/>
+              <text x="340" y="216" font-size="12" fill="#555555" stroke="none" font-weight="700" font-family="JetBrains Mono">0V</text>
+
+              <!-- Collector Resistor Rc -->
+              <line x1="255" y1="26" x2="255" y2="44"/>
+              <rect x="247" y="44" width="16" height="32" fill="#fdfae7"/>
+              <text x="268" y="64" font-size="10" fill="#555555" stroke="none">Rc</text>
+              <line x1="255" y1="76" x2="255" y2="115"/>
+
+              <!-- Vout -->
+              <circle cx="255" cy="94" r="4" fill="#059669" class="pulse-dot" stroke="none"/>
+              <line x1="255" y1="94" x2="325" y2="94" stroke="#059669" class="flow"/>
+              <text x="328" y="98" font-size="12" fill="#059669" stroke="none" font-weight="700" font-family="JetBrains Mono">Vout</text>
+
+              <!-- NPN Transistor (CE Stage) -->
+              <circle cx="242" cy="130" r="18" fill="#fdfae7" stroke="#1e2bfa" stroke-width="2.2"/>
+              <line x1="234" y1="120" x2="234" y2="140" stroke-width="2.6"/>
+              <line x1="234" y1="125" x2="255" y2="115"/>
+              <line x1="234" y1="135" x2="255" y2="146"/>
+              <polygon points="249,141 255,146 247,147" fill="#111111" stroke="none"/>
+
+              <!-- Emitter Rs & Ce -->
+              <line x1="255" y1="146" x2="255" y2="162"/>
+              <line x1="242" y1="162" x2="288" y2="162"/>
+              <rect x="234" y="168" width="16" height="28" fill="#fdfae7"/>
+              <text x="216" y="186" font-size="10" fill="#555555" stroke="none">Rs</text>
+              <line x1="242" y1="162" x2="242" y2="168"/>
+              <line x1="242" y1="196" x2="242" y2="212"/>
+              <!-- Bypass Cap Ce -->
+              <line x1="288" y1="162" x2="288" y2="178"/>
+              <line x1="278" y1="178" x2="298" y2="178" stroke="#1e2bfa" stroke-width="2.4"/>
+              <line x1="278" y1="185" x2="298" y2="185" stroke="#1e2bfa" stroke-width="2.4"/>
+              <text x="303" y="185" font-size="10" fill="#555555" stroke="none">Ce</text>
+              <line x1="288" y1="185" x2="288" y2="212"/>
+
+              <!-- Base Bias R1 & R2 -->
+              <line x1="192" y1="26" x2="192" y2="52"/>
+              <rect x="184" y="52" width="16" height="30" fill="#fdfae7"/>
+              <text x="204" y="70" font-size="10" fill="#555555" stroke="none">R1</text>
+              <line x1="192" y1="82" x2="192" y2="130"/>
+              <line x1="192" y1="130" x2="234" y2="130"/>
+              <circle cx="192" cy="130" r="3" fill="#111111"/>
+              <line x1="192" y1="130" x2="192" y2="156"/>
+              <rect x="184" y="156" width="16" height="32" fill="#fdfae7"/>
+              <text x="204" y="176" font-size="10" fill="#555555" stroke="none">R2</text>
+              <line x1="192" y1="188" x2="192" y2="212"/>
+
+              <!-- 3-Stage RC Ladder Feedback (from Vout back to Base) -->
+              <polyline points="255,94 255,14 45,14 45,130" stroke="#059669" class="flow"/>
+              <!-- Stage 1 Cap C -->
+              <line x1="45" y1="130" x2="64" y2="130"/>
+              <line x1="64" y1="120" x2="64" y2="140" stroke="#1e2bfa" stroke-width="2.4"/>
+              <line x1="71" y1="120" x2="71" y2="140" stroke="#1e2bfa" stroke-width="2.4"/>
+              <text x="63" y="113" font-size="10" fill="#555555" stroke="none">C</text>
+              <line x1="71" y1="130" x2="90" y2="130"/>
+              <!-- Shunt R1 -->
+              <line x1="90" y1="130" x2="90" y2="156"/>
+              <rect x="82" y="156" width="16" height="32" fill="#fdfae7"/>
+              <text x="68" y="176" font-size="10" fill="#555555" stroke="none">R</text>
+              <line x1="90" y1="188" x2="90" y2="212"/>
+              <!-- Stage 2 Cap C -->
+              <line x1="90" y1="130" x2="112" y2="130"/>
+              <line x1="112" y1="120" x2="112" y2="140" stroke="#1e2bfa" stroke-width="2.4"/>
+              <line x1="119" y1="120" x2="119" y2="140" stroke="#1e2bfa" stroke-width="2.4"/>
+              <text x="111" y="113" font-size="10" fill="#555555" stroke="none">C</text>
+              <line x1="119" y1="130" x2="140" y2="130"/>
+              <!-- Shunt R2 -->
+              <line x1="140" y1="130" x2="140" y2="156"/>
+              <rect x="132" y="156" width="16" height="32" fill="#fdfae7"/>
+              <text x="118" y="176" font-size="10" fill="#555555" stroke="none">R</text>
+              <line x1="140" y1="188" x2="140" y2="212"/>
+              <!-- Stage 3 Cap C -->
+              <line x1="140" y1="130" x2="162" y2="130"/>
+              <line x1="162" y1="120" x2="162" y2="140" stroke="#1e2bfa" stroke-width="2.4"/>
+              <line x1="169" y1="120" x2="169" y2="140" stroke="#1e2bfa" stroke-width="2.4"/>
+              <text x="161" y="113" font-size="10" fill="#555555" stroke="none">C</text>
+              <line x1="169" y1="130" x2="192" y2="130" stroke="#1e2bfa" class="flow"/>
+            </svg>
+          </div>
+        </div>
+        <div class="sim-strip" data-anim data-delay="4">
+          <div class="sim-left">
+            <canvas class="mini-scope" data-wave="phaseshift" width="132" height="42"></canvas>
+            <div class="sim-meta">
+              <span class="sim-title">Falstad Simulation &middot; phaseshiftosc.txt</span>
+              <span class="sim-note">Verify self-sustaining sine wave with 180&deg; RC ladder phase shift.</span>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" onclick="openFalstad('phaseshift','RC Ladder Phase-Shift Oscillator')">Run Falstad Sim</button>
+            <button class="btn" onclick="copyCircuit('phaseshift')">Copy Circuit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 8: NEERAJ (1/2) - WIEN BRIDGE OSCILLATOR -->
+    <div class="slide">
+      <div class="slide-header">
+        <h4>Speaker 3 &middot; Neeraj</h4>
+        <span class="tag">Wien Bridge Oscillator (1/2)</span>
+      </div>
+      <div class="slide-content">
+        <h2 data-anim data-delay="1">Wien Bridge Oscillator</h2>
+        <div class="split-body">
+          <div class="split-left" data-anim data-delay="2">
+            <ul class="insight-list">
+              <li>Input applied to <b>A &amp; B</b>, output taken at <b>C &amp; D</b>; <b>0&deg;</b> bridge phase shift at f<sub>0</sub> + <b>0&deg;</b> amplifier.</li>
+              <li>Minimum gain: <b>A<sub>v</sub> = 1 + C<sub>1</sub>/C<sub>2</sub> + R<sub>2</sub>/R<sub>1</sub></b>; when C<sub>1</sub> = C<sub>2</sub> &amp; R<sub>1</sub> = R<sub>2</sub>, <b>A<sub>v</sub> = 3</b>.</li>
+              <li>Lamp or diode amplitude stabilization yields ultra-low distortion sine waves.</li>
+            </ul>
+            <div class="split-highlight">f = 1 / (2&pi;&radic;(C<sub>1</sub>C<sub>2</sub>R<sub>1</sub>R<sub>2</sub>)) &nbsp;&rarr;&nbsp; 1 / (2&pi;RC)</div>
+          </div>
+          <div class="schematic-card" data-anim data-delay="3">
+            <svg viewBox="0 0 380 235" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <!-- Diamond Bridge Nodes: A(125,30) B(125,200) C(40,115) D(210,115) -->
+              <circle cx="125" cy="30" r="3.5" fill="#1e2bfa" stroke="none"/>
+              <text x="121" y="20" font-size="12" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">A</text>
+              <circle cx="125" cy="200" r="3.5" fill="#111111" stroke="none"/>
+              <text x="121" y="220" font-size="12" fill="#111111" stroke="none" font-weight="700" font-family="JetBrains Mono">B</text>
+              <circle cx="40" cy="115" r="3.5" fill="#1e2bfa" stroke="none"/>
+              <text x="20" y="119" font-size="12" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">C</text>
+              <circle cx="210" cy="115" r="3.5" fill="#1e2bfa" stroke="none"/>
+              <text x="195" y="108" font-size="12" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">D</text>
+
+              <!-- Arm A-C: Series R1 & C1 -->
+              <line x1="125" y1="30" x2="100" y2="55"/>
+              <rect x="78" y="54" width="24" height="14" transform="rotate(-45 90 61)" fill="#fdfae7"/>
+              <text x="72" y="48" font-size="10" fill="#555555" stroke="none">R1</text>
+              <line x1="80" y1="75" x2="66" y2="89"/>
+              <line x1="59" y1="82" x2="73" y2="96" stroke="#1e2bfa" stroke-width="2.5"/>
+              <line x1="53" y1="88" x2="67" y2="102" stroke="#1e2bfa" stroke-width="2.5"/>
+              <text x="42" y="82" font-size="10" fill="#555555" stroke="none">C1</text>
+              <line x1="60" y1="95" x2="40" y2="115"/>
+
+              <!-- Arm C-B: Parallel R2 & C2 -->
+              <line x1="40" y1="115" x2="58" y2="133"/>
+              <!-- Parallel split -->
+              <polyline points="58,133 70,121 96,147 84,159"/>
+              <polyline points="58,133 46,145 72,171 84,159"/>
+              <!-- R2 on upper parallel branch -->
+              <rect x="72" y="128" width="22" height="12" transform="rotate(45 83 134)" fill="#fdfae7"/>
+              <text x="90" y="128" font-size="10" fill="#555555" stroke="none">R2</text>
+              <!-- C2 on lower parallel branch -->
+              <line x1="54" y1="163" x2="66" y2="151" stroke="#1e2bfa" stroke-width="2.5"/>
+              <line x1="59" y1="168" x2="71" y2="156" stroke="#1e2bfa" stroke-width="2.5"/>
+              <text x="42" y="172" font-size="10" fill="#555555" stroke="none">C2</text>
+              <line x1="84" y1="159" x2="125" y2="200"/>
+
+              <!-- Arm A-D: R3 -->
+              <line x1="125" y1="30" x2="155" y2="60"/>
+              <rect x="155" y="64" width="24" height="14" transform="rotate(45 167 71)" fill="#fdfae7"/>
+              <text x="176" y="62" font-size="10" fill="#555555" stroke="none">R3</text>
+              <line x1="178" y1="83" x2="210" y2="115"/>
+
+              <!-- Arm D-B: R4 -->
+              <line x1="210" y1="115" x2="180" y2="145"/>
+              <rect x="155" y="150" width="24" height="14" transform="rotate(-45 167 157)" fill="#fdfae7"/>
+              <text x="176" y="168" font-size="10" fill="#555555" stroke="none">R4</text>
+              <line x1="155" y1="170" x2="125" y2="200"/>
+
+              <!-- Ground at B -->
+              <line x1="125" y1="200" x2="125" y2="222"/>
+              <line x1="113" y1="222" x2="137" y2="222"/>
+              <line x1="118" y1="227" x2="132" y2="227"/>
+
+              <!-- Op-Amp Connected to Bridge (C->+, D->-, Vo->A) -->
+              <polygon points="262,75 262,155 332,115" fill="#fdfae7" stroke="#1e2bfa" stroke-width="2.5"/>
+              <text x="270" y="102" font-size="14" fill="#111111" stroke="none" font-weight="700">+</text>
+              <text x="270" y="138" font-size="14" fill="#111111" stroke="none" font-weight="700">&minus;</text>
+              <!-- C to + -->
+              <polyline points="40,115 40,208 242,208 242,96 262,96" stroke="#1e2bfa" class="flow-slow"/>
+              <!-- D to - -->
+              <polyline points="210,115 232,115 232,134 262,134"/>
+              <!-- Vo out & feedback to A -->
+              <line x1="332" y1="115" x2="365" y2="115" stroke="#059669" class="flow"/>
+              <circle cx="346" cy="115" r="4" fill="#059669" class="pulse-dot" stroke="none"/>
+              <text x="342" y="102" font-size="12" fill="#059669" stroke="none" font-weight="700" font-family="JetBrains Mono">Vo</text>
+              <polyline points="346,115 346,30 125,30" stroke="#059669" class="flow"/>
+            </svg>
+          </div>
+        </div>
+        <div class="sim-strip" data-anim data-delay="4">
+          <div class="sim-left">
+            <canvas class="mini-scope" data-wave="wien" width="132" height="42"></canvas>
+            <div class="sim-meta">
+              <span class="sim-title">Falstad Simulation &middot; wienbridge.txt</span>
+              <span class="sim-note">Observe lamp feedback automatically stabilizing Av = 3 into a pure sine wave.</span>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" onclick="openFalstad('wien','Wien Bridge Oscillator')">Run Falstad Sim</button>
+            <button class="btn" onclick="copyCircuit('wien')">Copy Circuit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 10: NEERAJ (2/2) - CRYSTAL CONTROLLED OSCILLATORS -->
+    <div class="slide">
+      <div class="slide-header">
+        <h4>Speaker 3 &middot; Neeraj</h4>
+        <span class="tag">Crystal Oscillators (2/2)</span>
+      </div>
+      <div class="slide-content">
+        <h2 data-anim data-delay="1">Crystal Controlled Oscillators</h2>
+        <div class="split-body">
+          <div class="split-left" data-anim data-delay="2">
+            <ul class="insight-list">
+              <li><b>Quartz crystal</b> vibrates when a potential difference is applied across its faces for exact frequency stability.</li>
+              <li>Frequency is determined by <b>crystal cuts &amp; physical size</b>; high <b>Q &approx; 10<sup>4</sup>–10<sup>6</sup></b> (RLC model + JFET stage).</li>
+              <li><b>Ranges:</b> <b>100 kHz – 20 MHz</b> (Fundamental mode) &amp; <b>20 MHz – 100 MHz</b> (Overtone mode).</li>
+            </ul>
+            <div class="split-highlight">f<sub>s</sub> = 1 / (2&pi;&radic;(L<sub>s</sub>C<sub>s</sub>)) &nbsp;|&nbsp; Fund: 100 kHz–20 MHz &middot; Overtone: 20–100 MHz</div>
+          </div>
+          <div class="schematic-card" data-anim data-delay="3">
+            <svg viewBox="0 0 380 230" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <!-- JFET Crystal Oscillator (from Notes) -->
+              <text x="20" y="18" font-size="11" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">JFET Crystal Oscillator</text>
+              <!-- +V and RF Choke L -->
+              <text x="224" y="22" font-size="12" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">+V</text>
+              <line x1="215" y1="26" x2="215" y2="38"/>
+              <path d="M215,38 Q227,44 215,50 Q227,56 215,62 Q227,68 215,74" stroke="#1e2bfa" fill="none"/>
+              <text x="226" y="60" font-size="10" fill="#555555" stroke="none">L</text>
+              <line x1="215" y1="74" x2="215" y2="106"/>
+
+              <!-- Output Coupling C1 -> O/P -->
+              <circle cx="215" cy="92" r="3.5" fill="#059669" class="pulse-dot" stroke="none"/>
+              <line x1="215" y1="92" x2="265" y2="92" stroke="#059669" class="flow"/>
+              <line x1="265" y1="80" x2="265" y2="104" stroke="#1e2bfa" stroke-width="2.5"/>
+              <line x1="273" y1="80" x2="273" y2="104" stroke="#1e2bfa" stroke-width="2.5"/>
+              <text x="263" y="73" font-size="10" fill="#555555" stroke="none">C1</text>
+              <line x1="273" y1="92" x2="328" y2="92" stroke="#059669" class="flow"/>
+              <text x="332" y="96" font-size="12" fill="#059669" stroke="none" font-weight="700" font-family="JetBrains Mono">O/P</text>
+
+              <!-- JFET Symbol -->
+              <circle cx="203" cy="122" r="18" fill="#fdfae7" stroke="#1e2bfa" stroke-width="2.2"/>
+              <line x1="195" y1="108" x2="195" y2="136" stroke-width="2.6"/>
+              <line x1="195" y1="112" x2="215" y2="106"/>
+              <line x1="195" y1="132" x2="215" y2="138"/>
+              <line x1="158" y1="122" x2="195" y2="122"/>
+              <polygon points="187,118 195,122 187,126" fill="#111111" stroke="none"/>
+              <text x="225" y="127" font-size="11" fill="#111111" stroke="none" font-weight="700" font-family="JetBrains Mono">JFET</text>
+
+              <!-- Source to GND -->
+              <line x1="215" y1="138" x2="215" y2="196"/>
+              <line x1="55" y1="196" x2="235" y2="196"/>
+              <text x="242" y="200" font-size="11" fill="#555555" stroke="none" font-family="JetBrains Mono">GND</text>
+
+              <!-- Gate Resistor R1 to GND -->
+              <circle cx="158" cy="122" r="3" fill="#111111"/>
+              <line x1="158" y1="122" x2="158" y2="142"/>
+              <rect x="150" y="142" width="16" height="32" fill="#fdfae7"/>
+              <text x="130" y="162" font-size="10" fill="#555555" stroke="none">R1</text>
+              <line x1="158" y1="174" x2="158" y2="196"/>
+
+              <!-- Quartz Crystal X1 in Gate Feedback Loop -->
+              <polyline points="158,122 55,122 55,54 90,54" stroke="#1e2bfa" class="flow-slow"/>
+              <line x1="90" y1="42" x2="90" y2="66"/>
+              <rect x="97" y="38" width="18" height="32" fill="#fdfae7" stroke="#1e2bfa" stroke-width="2.4" class="crystal-vibe"/>
+              <line x1="122" y1="42" x2="122" y2="66"/>
+              <text x="98" y="31" font-size="11" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">X1</text>
+              <polyline points="122,54 158,54 158,122"/>
+
+              <!-- Equivalent RLC Note Box -->
+              <rect x="246" y="142" width="122" height="42" rx="6" fill="rgba(30,43,250,0.05)" stroke="rgba(30,43,250,0.25)"/>
+              <text x="254" y="158" font-size="9.5" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">Crystal RLC Model</text>
+              <text x="254" y="174" font-size="9.5" fill="#555555" stroke="none" font-family="JetBrains Mono">Rs-Ls-Cs || Cp</text>
+            </svg>
+          </div>
+        </div>
+        <div class="sim-strip" data-anim data-delay="4">
+          <div class="sim-left">
+            <canvas class="mini-scope" data-wave="crystal" width="132" height="42"></canvas>
+            <div class="sim-meta">
+              <span class="sim-title">Falstad Simulation &middot; crystalosc2.txt</span>
+              <span class="sim-note">Observe high-stability RF oscillation locked by the piezoelectric quartz model.</span>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" onclick="openFalstad('crystal','Crystal Controlled Oscillator')">Run Falstad Sim</button>
+            <button class="btn" onclick="copyCircuit('crystal')">Copy Circuit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 11: SUMMARY -->
+    <div class="slide">
+      <div class="slide-header">
+        <h4>Group 4 &middot; Summary</h4>
+        <span class="tag">Syllabus Overview</span>
+      </div>
+      <div class="slide-content">
+        <h2 data-anim data-delay="1">Key Equations &amp; Speaker Responsibilities</h2>
+        <table class="summary-table" data-anim data-delay="2">
+          <thead>
+            <tr><th>Topic</th><th>Speaker</th><th>Governing Equation</th><th>Primary Application</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><b>Op-Amp Subtractor</b></td><td>Nandini S</td><td class="eq">Vout = (Rf/R1)(V2 &minus; V1)</td><td>Differential sensor readout &amp; CMRR</td></tr>
+            <tr><td><b>Op-Amp Integrator</b></td><td>Nandini S</td><td class="eq">Vout = &minus;(1/RC) &int; Vin dt</td><td>Square &rarr; Triangle wave conversion</td></tr>
+            <tr><td><b>Op-Amp Differentiator</b></td><td>Nandini S</td><td class="eq">Vout = &minus;RC (dVin/dt)</td><td>Triangle &rarr; Square wave, edge detection</td></tr>
+            <tr><td><b>Barkhausen Criterion</b></td><td>Namith GT</td><td class="eq">Gv = Av/(1&minus;&beta;Av), |Av&beta;| = 1</td><td>Sustained (&lt;1 decay, &gt;1 grow)</td></tr>
+            <tr><td><b>RC Ladder Oscillator</b></td><td>Namith GT</td><td class="eq">f = 1/(2&pi;&radic;6CR), Av &ge; 29</td><td>BJT/Op-Amp fixed audio sine wave</td></tr>
+            <tr><td><b>Wien Bridge Oscillator</b></td><td>Neeraj</td><td class="eq">f = 1/(2&pi;RC), Av = 3</td><td>Low-distortion audio signal generator</td></tr>
+            <tr><td><b>Crystal Oscillator</b></td><td>Neeraj</td><td class="eq">100 kHz–20 MHz / 20–100 MHz</td><td>Precision JFET/RF clocks (High Q)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SLIDE 11: MODULE 2 - WATER LEVEL ALARM MODEL -->
+    <div class="slide">
+      <div class="slide-header">
+        <h4>Speaker 4 &middot; N N Chirag &middot; Module 2 Model</h4>
+        <span class="tag">Water Level Alarm Model</span>
+      </div>
+      <div class="slide-content">
+        <h2 data-anim data-delay="1">Water Level Alarm — Op-Amp Comparator</h2>
+        <div class="split-body">
+          <div class="split-left" data-anim data-delay="2">
+            <ul class="insight-list">
+              <li><b>Threshold Detection:</b> Reference divider sets <b>V<sub>ref</sub></b> at inverting (<b>&minus;</b>) input; water probe feeds <b>V<sub>in</sub></b> to non-inverting (<b>+</b>) input.</li>
+              <li><b>Op-Amp Comparator:</b> When water bridges the probes (<b>V<sub>in</sub> &gt; V<sub>ref</sub></b>), output snaps HIGH to <b>+V<sub>sat</sub></b>.</li>
+              <li><b>Buzzer Equivalent:</b> Output drives an <b>LED / Buzzer</b> load through R<sub>L</sub> to alert overflow; stays OFF when dry.</li>
+            </ul>
+            <div class="split-highlight">V<sub>in</sub> &gt; V<sub>ref</sub> &rArr; V<sub>out</sub> = +V<sub>sat</sub> (Alarm ON) &nbsp;|&nbsp; V<sub>in</sub> &lt; V<sub>ref</sub> &rArr; OFF</div>
+          </div>
+          <div class="schematic-card" data-anim data-delay="3">
+            <svg viewBox="0 0 380 235" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <!-- +Vcc Rail -->
+              <text x="16" y="22" font-size="11" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">+9V</text>
+              <line x1="42" y1="18" x2="215" y2="18" stroke="#1e2bfa" stroke-width="2.2"/>
+
+              <!-- Water Tank & Probes (Left) -->
+              <rect x="20" y="52" width="66" height="82" rx="4" fill="#fdfae7" stroke="#1e2bfa" stroke-width="2"/>
+              <rect x="22" y="88" width="62" height="44" rx="2" fill="rgba(30,43,250,0.16)" stroke="none"/>
+              <text x="30" y="114" font-size="10" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">WATER</text>
+              <!-- Probe A (+9V) & Probe B (Vin) -->
+              <line x1="42" y1="18" x2="42" y2="100" stroke="#1e2bfa"/>
+              <line x1="64" y1="68" x2="64" y2="100" stroke="#059669"/>
+              <polyline points="64,68 118,68 118,90 175,90" stroke="#1e2bfa" class="flow"/>
+              <text x="92" y="60" font-size="10" fill="#1e2bfa" stroke="none" font-weight="700" font-family="JetBrains Mono">Vin (+)</text>
+
+              <!-- Pull-down R_sense -->
+              <circle cx="118" cy="90" r="3" fill="#111111"/>
+              <line x1="118" y1="90" x2="118" y2="115"/>
+              <rect x="110" y="115" width="16" height="32" fill="#fdfae7"/>
+              <text x="88" y="135" font-size="10" fill="#555555" stroke="none">Rs</text>
+              <line x1="118" y1="147" x2="118" y2="205"/>
+
+              <!-- Threshold Divider R1 & R2 -> Vref (-) -->
+              <line x1="150" y1="18" x2="150" y2="42"/>
+              <rect x="142" y="42" width="16" height="30" fill="#fdfae7"/>
+              <text x="162" y="61" font-size="10" fill="#555555" stroke="none">R1</text>
+              <line x1="150" y1="72" x2="150" y2="132"/>
+              <circle cx="150" cy="132" r="3" fill="#111111"/>
+              <line x1="150" y1="132" x2="175" y2="132"/>
+              <text x="122" y="148" font-size="10" fill="#555555" stroke="none" font-weight="700" font-family="JetBrains Mono">Vref</text>
+              <line x1="150" y1="132" x2="150" y2="155"/>
+              <rect x="142" y="155" width="16" height="30" fill="#fdfae7"/>
+              <text x="162" y="174" font-size="10" fill="#555555" stroke="none">R2</text>
+              <line x1="150" y1="185" x2="150" y2="205"/>
+
+              <!-- Op-Amp Comparator -->
+              <polygon points="175,65 175,157 258,111" fill="#fdfae7" stroke="#1e2bfa" stroke-width="2.5"/>
+              <text x="183" y="95" font-size="15" fill="#111111" stroke="none" font-weight="700">+</text>
+              <text x="183" y="137" font-size="15" fill="#111111" stroke="none" font-weight="700">&minus;</text>
+
+              <!-- Output -> R_L -> Buzzer / LED Equivalent -->
+              <line x1="258" y1="111" x2="286" y2="111" stroke="#059669" class="flow"/>
+              <circle cx="272" cy="111" r="4" fill="#059669" class="pulse-dot" stroke="none"/>
+              <rect x="286" y="103" width="32" height="16" fill="#fdfae7"/>
+              <text x="294" y="96" font-size="10" fill="#555555" stroke="none">RL</text>
+              <line x1="318" y1="111" x2="342" y2="111" stroke="#059669" class="flow"/>
+
+              <!-- Buzzer Equivalent Symbol -->
+              <circle cx="342" cy="145" r="18" fill="#fdfae7" stroke="#059669" stroke-width="2.4"/>
+              <polygon points="334,139 342,139 350,133 350,157 342,151 334,151" fill="#059669" stroke="none"/>
+              <text x="312" y="182" font-size="10" fill="#059669" stroke="none" font-weight="700" font-family="JetBrains Mono">Buzzer Eq.</text>
+              <line x1="342" y1="111" x2="342" y2="127"/>
+              <line x1="342" y1="163" x2="342" y2="205"/>
+
+              <!-- Ground Rail -->
+              <line x1="100" y1="205" x2="355" y2="205"/>
+              <text x="210" y="222" font-size="11" fill="#555555" stroke="none" font-weight="700" font-family="JetBrains Mono">GND (0V)</text>
+            </svg>
+          </div>
+        </div>
+        <div class="sim-strip" data-anim data-delay="4">
+          <div class="sim-left">
+            <canvas class="mini-scope" data-wave="waterlevel" width="132" height="42"></canvas>
+            <div class="sim-meta">
+              <span class="sim-title">Falstad Simulation &middot; Op-Amp Comparator</span>
+              <span class="sim-note">Toggle the water-probe switch to cross Vref and trigger the buzzer/LED output.</span>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" onclick="openFalstad('waterlevel','Water Level Alarm Model')">Run Falstad Sim</button>
+            <button class="btn" onclick="copyCircuit('waterlevel')">Copy Circuit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 12: INTERACTIVE WATER LEVEL & FALSTAD DEMO -->
+    <div class="slide" id="waterDemoSlide">
+      <div class="slide-header">
+        <h4>Speaker 4 &middot; N N Chirag &middot; Live Interactive Demo</h4>
+        <span class="tag">Simulation</span>
+      </div>
+      <div class="slide-content">
+        <h2 data-anim data-delay="1">Interactive Water Level &amp; Falstad Demo</h2>
+        <div class="demo-grid" data-anim data-delay="2">
+          <div class="demo-controls">
+            <div class="slider-row">
+              <div class="slider-label">
+                <span>Tank Water Level</span>
+                <span id="lvlPct">25%</span>
+              </div>
+              <input type="range" id="waterSlider" min="0" max="100" value="25" />
+            </div>
+            <div class="btn-row">
+              <button class="btn" onclick="setLevel(20)">Drain Tank (20%)</button>
+              <button class="btn primary" onclick="setLevel(85)">Fill Tank (85%)</button>
+              <button class="btn" id="muteBtn" onclick="toggleMute()">Sound: ON</button>
+            </div>
+            <div class="readout-grid">
+              <div class="readout"><div class="readout-k">Vin (+)</div><div class="readout-v" id="vinVal">0.8 V</div></div>
+              <div class="readout"><div class="readout-k">Vref (&minus;)</div><div class="readout-v">4.5 V</div></div>
+              <div class="readout"><div class="readout-k">Vout</div><div class="readout-v" id="voutVal">0.0 V</div></div>
+            </div>
+            <div class="status-pill" id="alarmStatus">ALARM OFF — Water Below Threshold</div>
+          </div>
+
+          <div class="schematic-card">
+            <svg viewBox="0 0 320 210" fill="none" stroke="#111111" stroke-width="2">
+              <rect x="28" y="30" width="110" height="150" rx="6" fill="#fdfae7" stroke="#1e2bfa" stroke-width="2.4"/>
+              <rect id="tankFill" x="30" y="140" width="106" height="38" rx="3" fill="rgba(30,43,250,0.22)" stroke="none"/>
+              <line x1="20" y1="82" x2="146" y2="82" stroke="#dc2626" stroke-dasharray="4 4" stroke-width="1.6"/>
+              <text x="152" y="86" font-size="10" fill="#dc2626" stroke="none" font-weight="700" font-family="JetBrains Mono">Threshold</text>
+              <line x1="65" y1="20" x2="65" y2="82" stroke="#1e2bfa" stroke-width="3"/>
+              <line x1="95" y1="20" x2="95" y2="82" stroke="#059669" stroke-width="3"/>
+              <circle id="demoBulb" cx="245" cy="115" r="32" fill="#fdfae7" stroke="#888888" stroke-width="2.5"/>
+              <text id="demoBulbTxt" x="225" y="120" font-size="13" fill="#888888" stroke="none" font-weight="700" font-family="Space Grotesk">OFF</text>
+              <text x="206" y="168" font-size="11" fill="#555555" stroke="none" font-weight="700" font-family="JetBrains Mono">Buzzer / LED</text>
+            </svg>
+          </div>
+        </div>
+
+        <div class="sim-strip" data-anim data-delay="3">
+          <div class="sim-left">
+            <canvas class="mini-scope" data-wave="waterlevel" width="132" height="42"></canvas>
+            <div class="sim-meta">
+              <span class="sim-title">Falstad Simulation &middot; Op-Amp Comparator</span>
+              <span class="sim-note">Open the full live Falstad circuit and toggle the water-probe switch.</span>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" onclick="openFalstad('waterlevel','Water Level Alarm Model')">Run Falstad Sim</button>
+            <button class="btn" onclick="copyCircuit('waterlevel')">Copy Circuit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 13: THANK YOU -->
+    <div class="slide layout-closing">
+      <div class="closing-decoration"></div>
+      <div class="closing-decoration-2"></div>
+      <div class="accent-line" style="margin: 0 auto 1.2rem;" data-anim data-delay="1"></div>
+      <h1 data-anim data-delay="1">Thank You</h1>
+      <p class="closing-sub" data-anim data-delay="2">Questions &amp; Live Falstad Circuit Demonstrations</p>
+      <div class="member-pills" style="justify-content:center; position:relative; z-index:2;" data-anim data-delay="3">
+        <span class="member-pill"><span>01</span>Nandini S</span>
+        <span class="member-pill"><span>02</span>N N Chirag</span>
+        <span class="member-pill"><span>03</span>Namith GT</span>
+        <span class="member-pill"><span>04</span>Neeraj</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Navigation -->
+  <div class="slide-counter"><span id="current">1</span> / <span id="total">13</span></div>
+  <div class="keyboard-hint">Use &larr; / &rarr; or Space to navigate</div>
+  <div class="progress-bar" id="progress"></div>
+  <div class="nav-controls">
+    <button class="nav-btn" id="prevBtn" onclick="changeSlide(-1)" aria-label="Previous slide">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+    </button>
+    <button class="nav-btn" id="nextBtn" onclick="changeSlide(1)" aria-label="Next slide">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+    </button>
+  </div>
+
+  <!-- FALSTAD MODAL -->
+  <div class="modal-backdrop" id="falstadModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span class="modal-title" id="modalTitle">Falstad Circuit Simulator</span>
+        <div class="btn-row">
+          <a class="btn primary" id="modalNewTab" href="https://www.falstad.com/circuit/circuitjs.html" target="_blank" rel="noopener">Open in New Tab &nearr;</a>
+          <button class="btn" onclick="closeFalstad()">Close (Esc)</button>
+        </div>
+      </div>
+      <iframe id="falstadFrame" src="about:blank" title="Falstad Circuit Simulator"></iframe>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Copied!</div>
+
+  <script>
+    const slides = document.querySelectorAll('.slide');
+    const currentEl = document.getElementById('current');
+    const totalEl = document.getElementById('total');
+    const progressEl = document.getElementById('progress');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+
+    let current = 0;
+    const total = slides.length;
+    totalEl.textContent = total;
+
+    function updateSlide() {
+      slides.forEach((slide, i) => {
+        slide.classList.remove('active', 'prev');
+        if (i === current) slide.classList.add('active');
+        else if (i < current) slide.classList.add('prev');
+      });
+      const demoSlide = document.getElementById('waterDemoSlide');
+      if (!demoSlide || !demoSlide.classList.contains('active')) stopChimeLoop();
+      else if (Number(slider.value) >= 65) startChimeLoop();
+      currentEl.textContent = current + 1;
+      progressEl.style.width = ((current + 1) / total * 100) + '%';
+      prevBtn.disabled = current === 0;
+      nextBtn.disabled = current === total - 1;
+      try { history.replaceState(null, '', '#' + (current + 1)); } catch (e) {}
+    }
+
+    function goTo(index) {
+      if (index >= 0 && index < total) {
+        current = index;
+        updateSlide();
+      }
+    }
+
+    function changeSlide(dir) { goTo(current + dir); }
+
+    document.addEventListener('keydown', (e) => {
+      if (document.activeElement && document.activeElement.isContentEditable) return;
+      if (e.key === 'Escape') { closeFalstad(); return; }
+      if (document.getElementById('falstadModal').classList.contains('open')) return;
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault(); changeSlide(1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault(); changeSlide(-1);
+      } else if (e.key === 'Home') {
+        e.preventDefault(); goTo(0);
+      } else if (e.key === 'End') {
+        e.preventDefault(); goTo(total - 1);
+      } else if (e.key.toLowerCase() === 'f') {
+        document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+      }
+    });
+
+    let touchStartX = 0;
+    document.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+    document.addEventListener('touchend', (e) => {
+      if (document.getElementById('falstadModal').classList.contains('open')) return;
+      const diff = touchStartX - e.changedTouches[0].screenX;
+      if (Math.abs(diff) > 50) changeSlide(diff > 0 ? 1 : -1);
+    }, { passive: true });
+
+    // Persist editable Slide 1 fields
+    document.querySelectorAll('[contenteditable][data-key]').forEach((el) => {
+      const key = 'group4_bluepro_v2_' + el.dataset.key;
+      const saved = localStorage.getItem(key);
+      if (saved) el.textContent = saved;
+      el.addEventListener('input', () => localStorage.setItem(key, el.textContent));
+    });
+
+    const FILES = {
+      subtractor: 'amp-diff.txt',
+      integrator: 'amp-integ.txt',
+      differentiator: 'amp-dfdx.txt',
+      phaseshift: 'phaseshiftosc.txt',
+      wien: 'wienbridge.txt',
+      crystal: 'crystalosc2.txt'
+    };
+
+    const CIRCUITS = {
+      subtractor: "$ 1 5.0E-6 10 57 5.0 50\na 288 192 432 192 0 15.0 -15.0\nw 288 112 288 176 0\nw 432 192 432 112 0\nr 288 112 432 112 0 1000.0\nr 192 112 288 112 0 1000.0\nr 288 208 288 256 0 1000.0\ng 288 256 288 304 0\nr 288 208 192 208 0 1000.0\nR 192 112 128 112 0 1 60.0 5.0 0.0\nO 432 192 496 192 0\nv 192 208 128 208 0 2 120.0 1.0 0.0\nR 128 208 96 208 0 1 60.0 5.0 0.0\np 192 208 192 256 0\ng 192 256 192 304 0",
+      integrator: "$ 1 5.0E-6 10.391409633455755 57 5.0 50\ng 96 224 96 272 0\nw 336 112 336 160 0\nw 192 80 192 112 0\nw 192 112 192 144 0\nw 192 176 192 224 0\na 192 160 336 160 0 15.0 -15.0\nc 192 112 336 112 0 5.8E-6 0\nO 336 160 400 160 0\nv 96 224 96 144 0 2 40.0 5.0 0.0 3.141592653589793 0.5\nv 96 144 96 80 0 2 80.0 2.0 0.0 0.0 0.5\np 128 224 128 80 0\nw 96 224 128 224 0\nw 128 224 192 224 0\nw 96 80 128 80 0\nr 128 80 192 80 0 1000.0",
+      differentiator: "$ 1 5.0E-6 10 57 5.0\nv 112 256 112 96 0 3 40.0 5.0 0.0\ng 112 256 112 304 0\nw 352 128 352 192 0\nw 208 128 208 176 0\nw 112 256 208 256 0\nw 208 208 208 256 0\na 208 192 352 192 4\nc 112 96 208 96 0 2.0E-6 0\nr 208 128 352 128 0 5000.0\nw 208 96 208 128 0\nO 352 192 416 192 0",
+      phaseshift: "$ 1 0.000015625 3.046768661252054 58 5 50\nc 144 368 208 368 0 5e-7 0\nc 208 368 272 368 0 5e-7 0\nc 272 368 336 368 0 5e-7 0\nr 336 368 400 368 0 1000\nr 208 368 208 448 0 1000\nr 272 368 272 448 0 1000\ng 208 448 208 464 0\ng 272 448 272 464 0\na 400 384 496 384 0 15 -15 1000000 0 0\nw 400 368 400 320 0\nr 400 320 496 320 0 29000\nw 496 320 496 384 0\nw 496 384 512 384 0\nw 512 384 512 288 0\nw 512 288 144 288 0\nw 144 288 144 368 0\ng 400 400 400 448 0",
+      wien: "$ 1 0.000005 10.20027730826997 50 5 50\n181 160 112 240 112 0 300 0.5 6 0.04 0.04\nr 240 112 368 112 0 100\na 240 160 368 160 0 15 -15 1000000 0 0\nw 240 112 240 144 0\nw 368 112 368 160 0\nc 160 176 208 176 0 0.000001 0.001\nr 160 224 208 224 0 1000\nw 208 176 208 224 0\nw 160 176 160 224 0\nw 160 176 160 112 0\nw 240 176 240 224 0\nw 240 224 208 224 0\ng 160 224 160 256 0\nr 240 224 320 224 0 1000\nc 320 224 368 224 0 0.000001 0.001\nw 368 160 368 224 0",
+      crystal: "$ 1 5e-7 10.20027730826997 50 5 50 5e-11\nI 224 176 304 176 0 0.5 5\nr 224 176 224 112 0 1000000\nw 224 112 304 112 0\nw 304 112 304 176 0\nw 224 176 224 256 0\nw 304 176 304 256 0\nr 224 256 256 256 0 50\nl 256 256 288 256 0 0.01 0\nc 288 256 304 256 0 1e-11 0 0.001\nc 224 256 192 256 0 2.2e-11 0 0.001\nc 304 256 336 256 0 2.2e-11 0 0.001\ng 192 256 192 288 0 0\ng 336 256 336 288 0 0",
+      waterlevel: "$ 1 0.000005 10.2 50 5 50\nR 96 96 48 96 0 0 40 9 0 0 0.5\ns 96 96 192 96 0 1 false\nr 192 96 192 176 0 10000\ng 192 176 192 192 0\nw 192 96 272 96 0\nw 272 96 272 144 0\nR 96 240 48 240 0 0 40 9 0 0 0.5\nr 96 240 192 240 0 10000\nr 192 240 192 320 0 10000\ng 192 320 192 336 0\nw 192 240 272 240 0\nw 272 240 272 176 0\na 272 160 368 160 1 9 0 1000000\nr 368 160 448 160 0 470\nw 448 160 448 192 0\n162 448 192 448 256 2 default-led 1 0 0 0.01\ng 448 256 448 272 0"
+    };
+
+    function openFalstad(key, title) {
+      const url = FILES[key]
+        ? 'https://www.falstad.com/circuit/circuitjs.html?startCircuit=' + FILES[key]
+        : 'https://www.falstad.com/circuit/circuitjs.html?cct=' + encodeURIComponent(CIRCUITS[key] || '');
+      document.getElementById('modalTitle').textContent = 'Falstad Simulator — ' + title;
+      document.getElementById('modalNewTab').href = url;
+      document.getElementById('falstadFrame').src = url;
+      document.getElementById('falstadModal').classList.add('open');
+    }
+
+    function closeFalstad() {
+      document.getElementById('falstadModal').classList.remove('open');
+      document.getElementById('falstadFrame').src = 'about:blank';
+    }
+
+    function copyCircuit(key) {
+      navigator.clipboard.writeText(CIRCUITS[key] || '').then(() => {
+        const t = document.getElementById('toast');
+        t.textContent = 'Falstad circuit copied! Paste via File → Import From Text.';
+        t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 2600);
+      });
+    }
+
+    const scopes = Array.from(document.querySelectorAll('canvas.mini-scope'));
+    let phase = 0;
+    function animateScopes() {
+      scopes.forEach((c) => {
+        if (!c.closest('.slide.active')) return;
+        const ctx = c.getContext('2d'), W = c.width, H = c.height, type = c.dataset.wave;
+        ctx.clearRect(0, 0, W, H);
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+
+        ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2; ctx.beginPath();
+        for (let x = 0; x < W; x++) {
+          const t = (x / W) * Math.PI * 4 + phase;
+          let y = 0;
+          if (type === 'subtractor') y = Math.sin(t * 2) * 0.8;
+          else if (type === 'integrator') y = (2 / Math.PI) * Math.asin(Math.cos(t));
+          else if (type === 'differentiator') y = Math.cos(t) >= 0 ? -0.85 : 0.85;
+          else if (type === 'waterlevel') y = Math.sin(t * 0.5) > 0 ? 0.85 : -0.75;
+          else if (type === 'phaseshift' || type === 'wien') y = Math.sin(t) * 0.85;
+          else y = Math.sin(t * 2.5) * 0.85;
+          const py = H / 2 - y * (H * 0.36);
+          x === 0 ? ctx.moveTo(x, py) : ctx.lineTo(x, py);
+        }
+        ctx.stroke();
+      });
+      phase += 0.06;
+      requestAnimationFrame(animateScopes);
+    }
+    animateScopes();
+
+    const hashMatch = location.hash.match(/^#(\d+)$/);
+    if (hashMatch) current = Math.max(0, Math.min(total - 1, parseInt(hashMatch[1], 10) - 1));
+
+    // Interactive Water Level Demo & Pleasant Chime (Slide 12)
+    let audioCtx = null;
+    let isMuted = false;
+    let chimeTimer = null;
+    let wasTriggered = false;
+    const slider = document.getElementById('waterSlider');
+
+    function playPleasantChime() {
+      if (isMuted) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        [880, 1108.73].forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+          gain.gain.setValueAtTime(0.0001, now + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.14 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.45);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + idx * 0.14);
+          osc.stop(now + idx * 0.14 + 0.48);
+        });
+      } catch (e) {}
+    }
+
+    function startChimeLoop() {
+      if (chimeTimer) return;
+      playPleasantChime();
+      chimeTimer = setInterval(() => {
+        const demoSlide = document.getElementById('waterDemoSlide');
+        if (demoSlide && demoSlide.classList.contains('active') && Number(slider.value) >= 65) {
+          playPleasantChime();
+        }
+      }, 1500);
+    }
+
+    function stopChimeLoop() {
+      if (chimeTimer) { clearInterval(chimeTimer); chimeTimer = null; }
+    }
+
+    function toggleMute() {
+      isMuted = !isMuted;
+      document.getElementById('muteBtn').textContent = isMuted ? 'Sound: OFF' : 'Sound: ON';
+      if (!isMuted && Number(slider.value) >= 65) playPleasantChime();
+    }
+
+    function updateDemo(val, fromUser = false) {
+      val = Number(val);
+      document.getElementById('lvlPct').textContent = val + '%';
+      const fillH = Math.round((val / 100) * 146);
+      const fill = document.getElementById('tankFill');
+      fill.setAttribute('y', 178 - fillH);
+      fill.setAttribute('height', fillH);
+
+      const triggered = val >= 65;
+      const vin = triggered ? (4.8 + (val - 65) * 0.11).toFixed(1) : (val * 0.03).toFixed(1);
+      document.getElementById('vinVal').textContent = vin + ' V';
+      document.getElementById('voutVal').textContent = triggered ? '9.0 V' : '0.0 V';
+
+      const pill = document.getElementById('alarmStatus');
+      const bulb = document.getElementById('demoBulb');
+      const bulbTxt = document.getElementById('demoBulbTxt');
+      if (triggered) {
+        pill.textContent = 'ALARM ON — Buzzer / LED Active!';
+        pill.classList.add('on');
+        bulb.setAttribute('fill', 'rgba(5,150,105,0.22)');
+        bulb.setAttribute('stroke', '#059669');
+        bulbTxt.textContent = 'ON';
+        bulbTxt.setAttribute('fill', '#059669');
+        if (fromUser && !wasTriggered) startChimeLoop();
+      } else {
+        pill.textContent = 'ALARM OFF — Water Below Threshold';
+        pill.classList.remove('on');
+        bulb.setAttribute('fill', '#fdfae7');
+        bulb.setAttribute('stroke', '#888888');
+        bulbTxt.textContent = 'OFF';
+        bulbTxt.setAttribute('fill', '#888888');
+        stopChimeLoop();
+      }
+      wasTriggered = triggered;
+    }
+
+    if (slider) {
+      slider.addEventListener('input', (e) => updateDemo(e.target.value, true));
+      updateDemo(25, false);
+    }
+    function setLevel(v) { if (slider) { slider.value = v; updateDemo(v, true); } }
+
+    updateSlide();
+  </script>
+
+</body>
+</html>
